@@ -26,19 +26,16 @@ pub fn metadata_dir(root: &Path, create: bool) -> Result<std::path::PathBuf> {
     Ok(dir)
 }
 
+#[cfg(windows)]
 fn is_redirect(metadata: &fs::Metadata) -> bool {
-    if metadata.file_type().is_symlink() {
-        return true;
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        metadata.file_attributes() & 0x400 != 0
-    }
-    #[cfg(not(windows))]
-    {
-        false
-    }
+    use std::os::windows::fs::MetadataExt;
+
+    metadata.file_type().is_symlink() || (metadata.file_attributes() & 0x400 != 0)
+}
+
+#[cfg(not(windows))]
+fn is_redirect(metadata: &fs::Metadata) -> bool {
+    metadata.file_type().is_symlink()
 }
 
 pub fn checked_baseline(root: &Path) -> Result<std::path::PathBuf> {
