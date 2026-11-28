@@ -67,8 +67,9 @@ impl Report {
             println!("{kind:8} {scope:12} {}", change.path);
         }
         println!(
-            "\nTotal changes: {}\nOut-of-scope changes: {}\nVerification: {}",
+            "\nTotal changes: {}\nIn-scope changes: {}\nOut-of-scope changes: {}\nVerification: {}",
             self.total_changes,
+            self.total_changes - self.out_of_scope_changes,
             self.out_of_scope_changes,
             self.verification.to_uppercase()
         );

@@ -9,6 +9,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub const SCHEMA_VERSION: u32 = 1;
 pub const BASELINE_FILE: &str = "baseline.json";
 const MAX_BASELINE_BYTES: u64 = 128 * 1024 * 1024;
+const MISSING_SESSION: &str =
+    "No active ScopeDiff session.\nRun 'scopediff start --allow <path>' to begin.";
 
 pub fn metadata_dir(root: &Path, create: bool) -> Result<std::path::PathBuf> {
     let dir = root.join(".scopediff");
@@ -39,8 +41,24 @@ fn is_redirect(metadata: &fs::Metadata) -> bool {
 }
 
 pub fn checked_baseline(root: &Path) -> Result<std::path::PathBuf> {
-    let path = metadata_dir(root, false)?.join(BASELINE_FILE);
-    let meta = fs::symlink_metadata(&path)?;
+    let dir = metadata_dir(root, false).map_err(|error| {
+        if error
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        {
+            Box::<dyn std::error::Error>::from(MISSING_SESSION)
+        } else {
+            error
+        }
+    })?;
+    let path = dir.join(BASELINE_FILE);
+    let meta = fs::symlink_metadata(&path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            Box::<dyn std::error::Error>::from(MISSING_SESSION)
+        } else {
+            Box::<dyn std::error::Error>::from(e)
+        }
+    })?;
     if !meta.is_file() || is_redirect(&meta) {
         return Err("unsafe baseline: expected a regular, non-linked file".into());
     }
@@ -124,17 +142,18 @@ impl Snapshot {
         file.write_all(&data)?;
         file.write_all(b"\n")?;
         file.as_file().sync_all()?;
-        file.persist_noclobber(&path)
-            .map_err(|e| format!("cannot create baseline (it may already exist): {}", e.error))?;
+        file.persist_noclobber(&path).map_err(|e| {
+            if e.error.kind() == std::io::ErrorKind::AlreadyExists {
+                "An active baseline already exists. Run 'scopediff status' to inspect it or 'scopediff reset --yes' to remove it.".to_string()
+            } else { format!("Cannot save baseline at {}: {}", path.display(), e.error) }
+        })?;
         Ok(())
     }
     pub fn load(root: &Path) -> Result<Self> {
         let path = checked_baseline(root)?;
         let file = File::open(&path).map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
-                Box::<dyn std::error::Error>::from(
-                    "no active baseline; run `scopediff start` first",
-                )
+                Box::<dyn std::error::Error>::from(MISSING_SESSION)
             } else {
                 Box::new(e) as Box<dyn std::error::Error>
             }
