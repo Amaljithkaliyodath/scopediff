@@ -29,3 +29,7 @@ One Windows run per scenario on the same processor identifier and OS above; time
 ## v0.3.0 development measurement
 
 One run on the Windows machine described above, using 100 small files and three sessions. Wall-clock times include process startup and caching; these are not statistically rigorous comparisons. Default hash-only start took 66.5 ms; named capture start 83.2 ms; a third hash-only session 64.8 ms; listing three sessions 31.6 ms; a named detailed check including history recording 81.4 ms; and retrieving one history record 28.6 ms (164 serialized bytes). A separate sequence of 501 checks took 19,606.5 ms; 500 retained records occupied 80,501 bytes and retrieval took 226 ms including PowerShell JSON parsing. Memory was not measured.
+
+## v1.0.0 integration smoke test
+
+On the same Windows system, a single run in a temporary two-file Git repository measured 140.5 ms to create a named capture baseline with Git context and 145.7 ms for a Git-aware detailed JSON check after two modifications. Times include PowerShell and process startup, and are not benchmarks or cross-platform claims. The check returned exit code 3 and left the Git index and HEAD unchanged.

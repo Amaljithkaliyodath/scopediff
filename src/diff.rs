@@ -63,6 +63,7 @@ mod tests {
                 .collect(),
             allowed_scopes: vec![],
             capture: None,
+            git: None,
         }
     }
     #[test]

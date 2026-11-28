@@ -139,6 +139,8 @@ pub struct Snapshot {
     pub allowed_scopes: Vec<AllowedPath>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capture: Option<Capture>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git: Option<crate::git::GitContext>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Capture {
@@ -169,6 +171,7 @@ impl Snapshot {
             files,
             allowed_scopes,
             capture: None,
+            git: None,
         })
     }
     pub fn capture_content(&mut self, root: &Path, config: CaptureConfig) -> Result<()> {
@@ -262,6 +265,20 @@ impl Snapshot {
         Ok(snapshot)
     }
     pub fn validate(&self) -> Result<()> {
+        if let Some(git) = &self.git
+            && (git.repository_root.is_empty()
+                || git.repository_root.len() > 32_768
+                || !matches!(git.state.as_str(), "normal" | "detached" | "unborn")
+                || git.head.as_ref().is_some_and(|h| {
+                    !matches!(h.len(), 40 | 64) || !h.bytes().all(|b| b.is_ascii_hexdigit())
+                })
+                || git
+                    .branch
+                    .as_ref()
+                    .is_some_and(|b| b.len() > 1024 || b.chars().any(char::is_control)))
+        {
+            return Err("invalid Git baseline context".into());
+        }
         if self.schema_version != SCHEMA_VERSION && self.schema_version != 2 {
             return Err(format!(
                 "unsupported baseline schema version {}",

@@ -6,6 +6,7 @@ pub fn start(
     allowed: Vec<AllowedPath>,
     capture: Option<crate::content::CaptureConfig>,
     name: Option<&str>,
+    git: Option<crate::git::GitContext>,
 ) -> Result<()> {
     if let Some(name) = name {
         crate::session_name::validate(name)?;
@@ -15,6 +16,7 @@ pub fn start(
         eprintln!("Warning: captured content may contain confidential source code.");
     }
     let mut snapshot = Snapshot::create(root, allowed)?;
+    snapshot.git = git;
     if let Some(config) = capture {
         snapshot.capture_content(root, config)?;
     }
