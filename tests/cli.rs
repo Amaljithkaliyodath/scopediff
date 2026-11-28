@@ -16,6 +16,43 @@ fn code(output: &Output) -> i32 {
 }
 
 #[test]
+fn missing_session_is_actionable_for_each_command() {
+    let d = TempDir::new().unwrap();
+    for args in [
+        &["status"][..],
+        &["check"][..],
+        &["check", "--json"][..],
+        &["reset", "--yes"][..],
+    ] {
+        let output = run(&d, args);
+        assert_eq!(code(&output), 1);
+        assert!(output.stdout.is_empty());
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(error.contains("No active ScopeDiff session."));
+        assert!(error.contains("scopediff start --allow <path>"));
+    }
+    fs::create_dir(d.path().join(".scopediff")).unwrap();
+    let output = run(&d, &["status"]);
+    assert_eq!(code(&output), 1);
+    assert!(
+        String::from_utf8(output.stderr)
+            .unwrap()
+            .contains("No active ScopeDiff session.")
+    );
+}
+
+#[test]
+fn invalid_metadata_is_not_reported_as_missing() {
+    let d = TempDir::new().unwrap();
+    fs::write(d.path().join(".scopediff"), "not a directory").unwrap();
+    let output = run(&d, &["status"]);
+    assert_eq!(code(&output), 1);
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(error.contains("unsafe .scopediff metadata directory"));
+    assert!(!error.contains("No active ScopeDiff session"));
+}
+
+#[test]
 fn lifecycle_exit_codes_and_json() {
     let d = TempDir::new().unwrap();
     fs::write(d.path().join("allowed.txt"), "old").unwrap();
@@ -23,7 +60,13 @@ fn lifecycle_exit_codes_and_json() {
     assert_eq!(code(&run(&d, &["--bad"])), 2);
     assert_eq!(code(&run(&d, &["start", "--allow", "allowed.txt"])), 0);
     let before = fs::read(d.path().join(".scopediff/baseline.json")).unwrap();
-    assert_eq!(code(&run(&d, &["start"])), 1);
+    let duplicate = run(&d, &["start"]);
+    assert_eq!(code(&duplicate), 1);
+    assert!(
+        String::from_utf8(duplicate.stderr)
+            .unwrap()
+            .contains("active baseline already exists")
+    );
     assert_eq!(
         fs::read(d.path().join(".scopediff/baseline.json")).unwrap(),
         before
@@ -36,6 +79,14 @@ fn lifecycle_exit_codes_and_json() {
     assert_eq!(code(&output), 3);
     let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(json["out_of_scope_changes"], 1);
+    assert_eq!(
+        json,
+        serde_json::json!({"changes": [{"path":"allowed.txt", "kind":"modified", "in_scope":true}, {"path":"outside.txt", "kind":"added", "in_scope":false}], "total_changes":2, "out_of_scope_changes":1, "verification":"failed"})
+    );
+    let text = run(&d, &["check"]);
+    let text = String::from_utf8(text.stdout).unwrap();
+    assert!(text.contains("In-scope changes: 1"));
+    assert!(text.contains("Out-of-scope changes: 1"));
     fs::remove_file(d.path().join("allowed.txt")).unwrap();
     let output = run(&d, &["check", "--json"]);
     assert!(String::from_utf8_lossy(&output.stdout).contains("deleted"));
@@ -89,7 +140,13 @@ fn linked_baseline_is_rejected_when_symlinks_available() {
         }
         panic!("failed to create symlink: {error}");
     }
-    assert_eq!(code(&run(&d, &["check"])), 1);
+    let output = run(&d, &["check"]);
+    assert_eq!(code(&output), 1);
+    assert!(
+        String::from_utf8(output.stderr)
+            .unwrap()
+            .contains("invalid baseline JSON")
+    );
     assert_eq!(code(&run(&d, &["reset", "--yes"])), 1);
     assert_eq!(fs::read_to_string(sentinel).unwrap(), "sentinel");
 }

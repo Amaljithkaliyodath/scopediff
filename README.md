@@ -18,6 +18,8 @@ Directory scopes include descendants: `scopediff start --allow src/`. A path wit
 
 Commands: `start [--allow PATH]...`, `check [--json]`, `status`, and `reset --yes`. Exit codes are 0 (verified), 1 (operational error), 2 (invalid CLI syntax, produced by Clap), and 3 (out-of-scope change).
 
+When no baseline exists, `status`, `check`, and confirmed `reset` return exit code 1 with instructions to start a session. A corrupt or unsafe baseline is reported separately.
+
 For an AI-assisted task, start a baseline with the files or directories you intend the agent to change, then run `scopediff check` after the task. ScopeDiff reports changes but cannot prevent them or establish code correctness. `status` shows the active baseline; `reset --yes` ends the session. The JSON option emits a JSON object on stdout and diagnostics on stderr.
 
 Install Rust and Cargo, clone the repository, and run `cargo build --release --locked`. The executable is in `target/release` (`scopediff.exe` on Windows). Downloadable packages and crates.io installation are not yet available. See [RELEASE.md](RELEASE.md) for the planned manual release process.
