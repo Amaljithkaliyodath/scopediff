@@ -1,0 +1,27 @@
+# Non-interactive verification examples
+
+ScopeDiff compares the current project with a baseline created before the task. The baseline must be available in the same project at verification time; a fresh checkout alone does not contain it. By default `.scopediff/` is ignored by Git. Do not commit captured content: optional snapshots can contain confidential source code.
+
+For a local task, run `scopediff start --allow src/` before the task and `scopediff check` afterwards. Exit code 3 means out-of-scope changes; other nonzero codes indicate an operational or usage error. Keep the baseline until the task is verified, then remove it explicitly with `scopediff reset --yes`.
+
+An optional pre-commit hook can invoke an already-created baseline:
+
+```sh
+#!/bin/sh
+scopediff check
+```
+
+Install and manage the hook yourself; ScopeDiff does not modify Git configuration or install hooks. A hook cannot create a useful baseline after the changes it is meant to verify.
+
+For a GitHub Actions job, start the baseline immediately before the automated task and check immediately afterwards in the same workspace:
+
+```yaml
+steps:
+  - uses: actions/checkout@v4
+  # Install a trusted ScopeDiff executable through your own approved process.
+  - run: scopediff start --allow src/
+  # Run the task to be checked here, in the same workspace.
+  - run: scopediff check
+```
+
+If the task and check run in separate jobs, securely transfer the baseline as a private, access-controlled artifact and restore it to the same project root; baseline root validation and runner paths must match. Avoid `--capture-content` unless retaining source snapshots is explicitly acceptable. A nonzero `check` fails the workflow step, including exit code 3.

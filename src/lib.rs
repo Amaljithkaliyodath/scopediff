@@ -1,5 +1,6 @@
 pub mod content;
 pub mod diff;
+pub mod git;
 pub mod hasher;
 pub mod history;
 pub mod report;

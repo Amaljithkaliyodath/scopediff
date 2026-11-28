@@ -12,6 +12,8 @@ pub struct Report {
     pub total_changes: usize,
     pub out_of_scope_changes: usize,
     pub verification: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub git: Option<crate::git::GitReport>,
 }
 #[derive(Serialize)]
 pub struct ReportedChange {
@@ -86,6 +88,7 @@ impl Report {
                 "failed".into()
             },
             changes,
+            git: None,
         }
     }
     pub fn has_out_of_scope(&self) -> bool {

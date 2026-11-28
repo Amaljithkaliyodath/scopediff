@@ -27,7 +27,7 @@ jobs:
         shell: bash
         run: |
           mkdir package
-          cp target/${{ matrix.target }}/release/scopediff LICENSE README.md package/
+          cp target/${{ matrix.target }}/release/scopediff target/${{ matrix.target }}/release/scopediff-mcp LICENSE README.md MCP.md package/
           tar -czf scopediff-${{ matrix.target }}.tar.gz -C package .
           shasum -a 256 scopediff-${{ matrix.target }}.tar.gz > scopediff-${{ matrix.target }}.sha256
       - name: Package (Windows)
@@ -35,7 +35,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory package
-          Copy-Item target/${{ matrix.target }}/release/scopediff.exe, LICENSE, README.md package/
+          Copy-Item target/${{ matrix.target }}/release/scopediff.exe, target/${{ matrix.target }}/release/scopediff-mcp.exe, LICENSE, README.md, MCP.md package/
           Compress-Archive -Path package/* -DestinationPath scopediff-${{ matrix.target }}.zip
           $hash = (Get-FileHash scopediff-${{ matrix.target }}.zip -Algorithm SHA256).Hash.ToLower()
           "$hash  scopediff-${{ matrix.target }}.zip" | Out-File -Encoding ascii scopediff-${{ matrix.target }}.sha256

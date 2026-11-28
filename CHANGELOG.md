@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 1.0.0 release candidate
+
+- Add optional supplemental Git context, a local VS Code extension, an MCP stdio server and automation examples.
+
 ## Unreleased — 0.3.0
 
 - Add independent named baselines, session listing and bounded local verification history.

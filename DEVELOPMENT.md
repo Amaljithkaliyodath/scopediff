@@ -10,4 +10,6 @@ Dependencies: Clap parses strict CLI syntax; ignore applies gitignore-aware trav
 
 `session_name.rs` validates portable names; `storage.rs` coordinates named baselines and quotas using an OS file lock; `history.rs` validates and atomically replaces a bounded JSON history. Locks coordinate cooperating processes only.
 
+`git.rs` runs bounded read-only Git queries; `scopediff-mcp` uses the Apache-2.0-compatible rmcp SDK and Tokio for a local stdio server. The VS Code extension invokes the same CLI rather than duplicating verification. Run `npm ci --ignore-scripts` and `npm test` in `extensions/vscode` to validate it.
+
 Install a Rust toolchain with Cargo and the rustfmt and Clippy components. Run `cargo build`, `cargo test --all-targets --locked`, `cargo fmt --all -- --check`, and `cargo clippy --all-targets --locked -- -D warnings`. Integration tests run the CLI in temporary directories. Use `cargo run -- --help` for local debugging. CI runs these checks and a release build on three operating systems; inspect actual CI results before release. Review the diff and release notes, then the maintainer handles commits, tags and publication manually.

@@ -13,3 +13,7 @@ Opt-in content capture stores source text in the local baseline. Filename filter
 Captured content is not encrypted. Diff computation is bounded by input size, line count and the product of old and new line counts; oversized comparisons are reported unavailable.
 
 Named sessions and history use an OS-backed cooperative lock and bounded storage. Other processes, including older ScopeDiff versions, do not respect that lock; hostile concurrent filesystem replacement remains outside the trust boundary. History stores counts and timestamps, not file paths or contents.
+
+Git integration runs fixed read-only commands and disables optional Git locks, lazy fetch, prompts and filesystem monitoring. PATH and the Git installation must be trusted; this is not protection against hostile local executables or concurrent processes. The MCP server is local and unauthenticated, so only launch it with trusted clients and workspace paths; diff and reset capabilities are disabled unless explicitly enabled.
+
+Git output and subprocess time are bounded, and the process is terminated on timeout or output overflow. A hostile Git executable or descendant process may evade process-tree cleanup. Git's local repository configuration and filesystem remain part of the trust boundary. Extension commands require VS Code Workspace Trust and execute only the configured CLI path; trust that executable before enabling them.

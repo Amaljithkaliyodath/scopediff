@@ -1,0 +1,30 @@
+{
+  "name": "scopediff",
+  "displayName": "ScopeDiff",
+  "description": "Local workspace scope verification with ScopeDiff CLI",
+  "version": "1.0.0",
+  "publisher": "scopediff-local",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/Amaljithkaliyodath/scopediff" },
+  "capabilities": { "untrustedWorkspaces": { "supported": false } },
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Other"],
+  "main": "./out/extension.js",
+  "activationEvents": ["onView:scopediff.sessions"],
+  "contributes": {
+    "configuration": { "title": "ScopeDiff", "properties": { "scopediff.executable": { "type": "string", "default": "scopediff", "description": "Path to a trusted ScopeDiff executable." } } },
+    "commands": [
+      { "command": "scopediff.refresh", "title": "ScopeDiff: Refresh Sessions" },
+      { "command": "scopediff.start", "title": "ScopeDiff: Start Session" },
+      { "command": "scopediff.check", "title": "ScopeDiff: Check Session" },
+      { "command": "scopediff.history", "title": "ScopeDiff: View History" },
+      { "command": "scopediff.reset", "title": "ScopeDiff: Reset Session" },
+      { "command": "scopediff.version", "title": "ScopeDiff: Check Version" }
+    ],
+    "viewsContainers": { "activitybar": [{ "id": "scopediff", "title": "ScopeDiff", "icon": "media/icon.svg" }] },
+    "views": { "scopediff": [{ "id": "scopediff.sessions", "name": "Sessions" }] },
+    "menus": { "view/title": [{ "command": "scopediff.refresh", "when": "view == scopediff.sessions", "group": "navigation" }, { "command": "scopediff.start", "when": "view == scopediff.sessions", "group": "navigation" }] }
+  },
+  "scripts": { "compile": "tsc -p ./", "test": "npm run compile && node --test out/test/*.js", "package": "vsce package --no-dependencies" },
+  "devDependencies": { "@types/node": "^20.17.0", "@types/vscode": "^1.85.0", "@vscode/vsce": "^3.6.0", "typescript": "^5.7.0" }
+}

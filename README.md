@@ -43,6 +43,12 @@ When no baseline exists, `status`, `check`, and confirmed `reset` return exit co
 
 For an AI-assisted task, start a baseline with the files or directories you intend the agent to change, then run `scopediff check` after the task. ScopeDiff reports changes but cannot prevent them or establish code correctness. `status` shows the active baseline; `reset --yes` ends the session. The JSON option emits a JSON object on stdout and diagnostics on stderr.
 
+Add `--git` to `start`, `check`, or `status` to collect supplemental read-only Git state. Git status describes the current repository, while ScopeDiff verifies changes since its own baseline. Existing sessions can be checked with `--git`; when no starting Git context was captured, it is marked unavailable. Git information is added to JSON only with `--git`. Git is discovered through PATH and must be trusted; commands remove inherited `GIT_*` overrides, disable optional locks, prompts, lazy fetching and filesystem monitoring. System and global Git configuration are disabled for these queries, so repositories relying on global `safe.directory` configuration may be rejected rather than bypassed. Each Git subprocess has a 10-second limit, aggregate collection a 30-second limit, and output is capped at 8 MiB stdout, 64 KiB stderr and 10,000 paths. Git status is restricted to the project boundary; non-UTF-8 paths return an error.
+
+For `check --git --json`, the additional `git` object contains `current` and optional `starting` contexts, nullable `branch_changed`, `state_changed` and `head_changed` flags, staged/unstaged/untracked/conflicted counts, a `truncated` flag and per-path entries. Entries include Git index/worktree status codes and an optional rename source; Git limit failures return an error instead of a partial report. Git-aware baselines add an optional context field to the existing baseline; older versions ignore this field and cannot show it.
+
+The local [VS Code extension](extensions/vscode/README.md) invokes the CLI in trusted workspaces. The [MCP server](MCP.md) uses stdio and an explicitly configured trusted workspace; source diffs and reset require opt-in. See [AUTOMATION.md](AUTOMATION.md) for a non-interactive workflow and hook example.
+
 Install Rust and Cargo, clone the repository, and run `cargo build --release --locked`. The executable is in `target/release` (`scopediff.exe` on Windows). Downloadable packages and crates.io installation are not yet available. See [RELEASE.md](RELEASE.md) for the planned manual release process.
 
 ## Scanning, privacy, and limits
