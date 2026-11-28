@@ -22,8 +22,7 @@ pub fn hash_file(path: &Path) -> io::Result<String> {
     let after = file.metadata()?;
     if before.len() != after.len() || before.modified()? != after.modified()? {
         return Err(io::Error::other(format!(
-            "file changed while hashing: {}",
-            path.display()
+            "file changed while hashing: {path:?}"
         )));
     }
     let result = hasher.finalize();

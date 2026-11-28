@@ -62,6 +62,7 @@ mod tests {
                 })
                 .collect(),
             allowed_scopes: vec![],
+            capture: None,
         }
     }
     #[test]

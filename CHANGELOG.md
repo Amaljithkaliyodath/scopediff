@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 0.2.0
+
+- Add opt-in bounded text capture and detailed line reports, retaining hash-only defaults and legacy baseline support.
+
 ## Unreleased — 0.1.1
 
 - Explain missing sessions and duplicate baselines with actionable guidance.

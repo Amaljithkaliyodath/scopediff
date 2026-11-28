@@ -7,3 +7,7 @@ Version 0.1.0 is unreleased. Contact the maintainer through an available private
 The project directory and metadata are assumed not to be modified by a hostile concurrent process. Link checks reduce accidental redirection but are not atomic with subsequent filesystem operations. File contents can change during scanning, and exclusions mean some changes are not observed.
 
 Baseline files with multiple hard links are rejected on Windows and Unix. Creating a baseline uses no-clobber persistence; reset removes a directory entry rather than writing file contents. Filesystem link checks are not a defense against hostile concurrent replacement.
+
+Opt-in content capture stores source text in the local baseline. Filename filtering reduces accidental exposure but does not identify every secret. Protect the project directory and its metadata with appropriate filesystem permissions; Windows ACLs depend on the containing directory.
+
+Captured content is not encrypted. Diff computation is bounded by input size, line count and the product of old and new line counts; oversized comparisons are reported unavailable.

@@ -6,4 +6,6 @@ Rust's `Result<T, E>` carries either a value or an error; `?` returns an error e
 
 Dependencies: Clap parses strict CLI syntax; ignore applies gitignore-aware traversal; Serde and serde_json serialize snapshots; sha2 supplies SHA-256; tempfile isolates tests. Tests create temporary directories, test hashing boundaries, scanner exclusions, persistence validation, diffs, and scope boundaries. The runtime flow is: parse command → validate scope → scan/hash baseline or current files → compare → classify scope → print report.
 
+`content.rs` manages capture limits, filename exclusions and hash verification. `similar` produces line diffs for bounded inputs; its MIT license is compatible with the project. Schema 2 embeds capture records in the atomically persisted baseline, while schema 1 remains hash-only.
+
 Install a Rust toolchain with Cargo and the rustfmt and Clippy components. Run `cargo build`, `cargo test --all-targets --locked`, `cargo fmt --all -- --check`, and `cargo clippy --all-targets --locked -- -D warnings`. Integration tests run the CLI in temporary directories. Use `cargo run -- --help` for local debugging. CI runs these checks and a release build on three operating systems; inspect actual CI results before release. Review the diff and release notes, then the maintainer handles commits, tags and publication manually.
