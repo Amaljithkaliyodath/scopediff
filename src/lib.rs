@@ -1,9 +1,12 @@
 pub mod content;
 pub mod diff;
 pub mod hasher;
+pub mod history;
 pub mod report;
 pub mod scanner;
 pub mod scope;
 pub mod session;
+pub mod session_name;
 pub mod snapshot;
+pub mod storage;
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;

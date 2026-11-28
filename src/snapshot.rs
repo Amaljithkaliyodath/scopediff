@@ -52,14 +52,14 @@ pub fn metadata_dir(root: &Path, create: bool) -> Result<std::path::PathBuf> {
 }
 
 #[cfg(windows)]
-fn is_redirect(metadata: &fs::Metadata) -> bool {
+pub(crate) fn is_redirect(metadata: &fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
 
     metadata.file_type().is_symlink() || (metadata.file_attributes() & 0x400 != 0)
 }
 
 #[cfg(not(windows))]
-fn is_redirect(metadata: &fs::Metadata) -> bool {
+pub(crate) fn is_redirect(metadata: &fs::Metadata) -> bool {
     metadata.file_type().is_symlink()
 }
 
@@ -75,13 +75,20 @@ pub fn checked_baseline(root: &Path) -> Result<std::path::PathBuf> {
         }
     })?;
     let path = dir.join(BASELINE_FILE);
-    let meta = fs::symlink_metadata(&path).map_err(|e| {
-        if e.kind() == std::io::ErrorKind::NotFound {
+    checked_file(&path).map_err(|e| {
+        if e.downcast_ref::<std::io::Error>()
+            .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        {
             Box::<dyn std::error::Error>::from(MISSING_SESSION)
         } else {
-            Box::<dyn std::error::Error>::from(e)
+            e
         }
     })?;
+    Ok(path)
+}
+
+pub(crate) fn checked_file(path: &Path) -> Result<()> {
+    let meta = fs::symlink_metadata(path)?;
     if !meta.is_file() || is_redirect(&meta) {
         return Err("unsafe baseline: expected a regular, non-linked file".into());
     }
@@ -98,7 +105,7 @@ pub fn checked_baseline(root: &Path) -> Result<std::path::PathBuf> {
         use windows_sys::Win32::Storage::FileSystem::{
             BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
         };
-        let file = File::open(&path)?;
+        let file = File::open(path)?;
         // The handle is valid while `file` is alive, and the output points to initialized writable storage.
         let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
         let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle() as _, &mut info) };
@@ -114,7 +121,7 @@ pub fn checked_baseline(root: &Path) -> Result<std::path::PathBuf> {
     if meta.len() > MAX_BASELINE_BYTES {
         return Err("baseline exceeds size limit".into());
     }
-    Ok(path)
+    Ok(())
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct FileRecord {
@@ -204,18 +211,24 @@ impl Snapshot {
         root.join(".scopediff").join(BASELINE_FILE)
     }
     pub fn save_new(&self, root: &Path) -> Result<()> {
-        self.validate()?;
         let dir = metadata_dir(root, true)?;
-        let path = Self::baseline_path(root);
-        let mut file = tempfile::NamedTempFile::new_in(&dir)?;
+        self.save_to(&dir.join(BASELINE_FILE), u64::MAX)
+    }
+    pub(crate) fn save_to(&self, path: &Path, available: u64) -> Result<()> {
+        self.validate()?;
+        let dir = path.parent().ok_or("invalid baseline path")?;
+        let mut file = tempfile::NamedTempFile::new_in(dir)?;
         let mut writer = LimitedWriter {
             inner: &mut file,
             remaining: MAX_BASELINE_BYTES,
         };
         serde_json::to_writer_pretty(&mut writer, self)?;
         writer.write_all(b"\n")?;
+        if file.as_file().metadata()?.len() > available {
+            return Err("aggregate baseline storage limit reached".into());
+        }
         file.as_file().sync_all()?;
-        file.persist_noclobber(&path).map_err(|e| {
+        file.persist_noclobber(path).map_err(|e| {
             if e.error.kind() == std::io::ErrorKind::AlreadyExists {
                 "An active baseline already exists. Run 'scopediff status' to inspect it or 'scopediff reset --yes' to remove it.".to_string()
             } else { format!("Cannot save baseline at {}: {}", path.display(), e.error) }
@@ -224,7 +237,11 @@ impl Snapshot {
     }
     pub fn load(root: &Path) -> Result<Self> {
         let path = checked_baseline(root)?;
-        let file = File::open(&path).map_err(|e| {
+        Self::load_from(root, &path)
+    }
+    pub(crate) fn load_from(root: &Path, path: &Path) -> Result<Self> {
+        checked_file(path)?;
+        let file = File::open(path).map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
                 Box::<dyn std::error::Error>::from(MISSING_SESSION)
             } else {

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 0.3.0
+
+- Add independent named baselines, session listing and bounded local verification history.
+
 ## Unreleased — 0.2.0
 
 - Add opt-in bounded text capture and detailed line reports, retaining hash-only defaults and legacy baseline support.

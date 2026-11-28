@@ -11,3 +11,5 @@ Baseline files with multiple hard links are rejected on Windows and Unix. Creati
 Opt-in content capture stores source text in the local baseline. Filename filtering reduces accidental exposure but does not identify every secret. Protect the project directory and its metadata with appropriate filesystem permissions; Windows ACLs depend on the containing directory.
 
 Captured content is not encrypted. Diff computation is bounded by input size, line count and the product of old and new line counts; oversized comparisons are reported unavailable.
+
+Named sessions and history use an OS-backed cooperative lock and bounded storage. Other processes, including older ScopeDiff versions, do not respect that lock; hostile concurrent filesystem replacement remains outside the trust boundary. History stores counts and timestamps, not file paths or contents.

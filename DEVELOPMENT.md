@@ -8,4 +8,6 @@ Dependencies: Clap parses strict CLI syntax; ignore applies gitignore-aware trav
 
 `content.rs` manages capture limits, filename exclusions and hash verification. `similar` produces line diffs for bounded inputs; its MIT license is compatible with the project. Schema 2 embeds capture records in the atomically persisted baseline, while schema 1 remains hash-only.
 
+`session_name.rs` validates portable names; `storage.rs` coordinates named baselines and quotas using an OS file lock; `history.rs` validates and atomically replaces a bounded JSON history. Locks coordinate cooperating processes only.
+
 Install a Rust toolchain with Cargo and the rustfmt and Clippy components. Run `cargo build`, `cargo test --all-targets --locked`, `cargo fmt --all -- --check`, and `cargo clippy --all-targets --locked -- -D warnings`. Integration tests run the CLI in temporary directories. Use `cargo run -- --help` for local debugging. CI runs these checks and a release build on three operating systems; inspect actual CI results before release. Review the diff and release notes, then the maintainer handles commits, tags and publication manually.
