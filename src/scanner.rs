@@ -11,12 +11,18 @@ pub fn scan(root: &Path) -> io::Result<Vec<PathBuf>> {
         .git_ignore(true)
         .git_global(true)
         .git_exclude(true)
-        .filter_entry(|e| !excluded(e.path(), Some(e.file_name())))
+        .filter_entry(|e| !excluded(e.path(), Some(e.file_name())) && !is_reparse(e.path()))
         .build();
     for entry in walker {
         let entry = entry.map_err(io::Error::other)?;
-        if entry.file_type().is_some_and(|kind| kind.is_symlink()) || !entry.path().is_file() {
+        let kind = entry
+            .file_type()
+            .ok_or_else(|| io::Error::other("cannot determine file type"))?;
+        if kind.is_symlink() || !kind.is_file() {
             continue;
+        }
+        if entry.path().to_str().is_none() {
+            return Err(io::Error::other("non-Unicode path is not supported"));
         }
         files.push(
             entry
@@ -28,6 +34,15 @@ pub fn scan(root: &Path) -> io::Result<Vec<PathBuf>> {
     }
     files.sort_by_key(|path| path_to_string(path));
     Ok(files)
+}
+#[cfg(windows)]
+fn is_reparse(path: &Path) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    std::fs::symlink_metadata(path).is_ok_and(|m| m.file_attributes() & 0x400 != 0)
+}
+#[cfg(not(windows))]
+fn is_reparse(_path: &Path) -> bool {
+    false
 }
 fn excluded(path: &Path, name: Option<&std::ffi::OsStr>) -> bool {
     let name = name.and_then(|n| n.to_str()).unwrap_or_default();
@@ -55,5 +70,17 @@ mod tests {
         fs::write(d.path().join("target/out"), "x").unwrap();
         fs::write(d.path().join(".env"), "x").unwrap();
         assert_eq!(scan(d.path()).unwrap(), vec![PathBuf::from("keep.txt")]);
+    }
+    #[test]
+    fn respects_gitignore() {
+        let d = tempdir().unwrap();
+        fs::create_dir(d.path().join(".git")).unwrap();
+        fs::write(d.path().join(".gitignore"), "ignored.txt\n").unwrap();
+        fs::write(d.path().join("ignored.txt"), "x").unwrap();
+        assert!(
+            !scan(d.path())
+                .unwrap()
+                .contains(&PathBuf::from("ignored.txt"))
+        );
     }
 }

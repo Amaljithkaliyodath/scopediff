@@ -5,6 +5,7 @@ use std::path::Path;
 
 pub fn hash_file(path: &Path) -> io::Result<String> {
     let mut file = File::open(path)?;
+    let before = file.metadata()?;
     let mut hasher = Sha256::new();
     let mut buffer = [0u8; 8192];
 
@@ -18,6 +19,13 @@ pub fn hash_file(path: &Path) -> io::Result<String> {
         hasher.update(&buffer[..bytes_read]);
     }
 
+    let after = file.metadata()?;
+    if before.len() != after.len() || before.modified()? != after.modified()? {
+        return Err(io::Error::other(format!(
+            "file changed while hashing: {}",
+            path.display()
+        )));
+    }
     let result = hasher.finalize();
 
     let hash: String = result.iter().map(|byte| format!("{:02x}", byte)).collect();

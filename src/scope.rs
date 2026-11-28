@@ -9,6 +9,15 @@ pub struct AllowedPath {
     pub directory: bool,
 }
 
+pub fn valid_stored_path(path: &str) -> bool {
+    !path.is_empty()
+        && !path.contains('\\')
+        && !path.contains(':')
+        && path
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
 pub fn parse_allowed(root: &Path, values: &[String]) -> Result<Vec<AllowedPath>> {
     let mut result = Vec::new();
     let mut seen = BTreeSet::new();
@@ -42,6 +51,9 @@ pub fn parse_allowed(root: &Path, values: &[String]) -> Result<Vec<AllowedPath>>
             .join("/");
         if normalized.is_empty() {
             return Err(format!("ambiguous allowed path `{raw}`").into());
+        }
+        if !valid_stored_path(&normalized) {
+            return Err(format!("unsafe allowed path `{raw}`").into());
         }
         let key = format!("{directory}:{normalized}");
         if seen.insert(key) {
