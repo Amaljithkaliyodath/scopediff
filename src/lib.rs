@@ -1,3 +1,4 @@
+pub mod content;
 pub mod diff;
 pub mod hasher;
 pub mod report;

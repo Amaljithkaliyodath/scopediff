@@ -11,3 +11,17 @@ Measured on Windows NT 10.0.26300, AMD64 Family 23 Model 104 Stepping 1 (process
 | 30 nested directories, 1 leaf, 1,000 excluded target files | 4 bytes scanned | 62.2 | 43.4 |
 
 Measurements are observations from one machine, not performance guarantees or cross-platform comparisons.
+
+## v0.2.0 development measurement
+
+One Windows run per scenario on the same processor identifier and OS above; times are milliseconds and include process startup. Hash-only and capture runs were sequential, so caching affects comparisons. No peak memory measurement was available. The detailed check changed one file; sizes below describe source bytes before that change. Baseline sizes are serialized bytes, not raw content. The binary and oversize cases exceeded the default 1 MiB limit and were not captured; the 500,000-byte text and 21,000-byte repetitive cases exceed the detailed line-computation bound.
+
+| Fixture | Raw bytes | Hash start | Hash check | Capture start | Detailed check | Capture baseline bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 files | 1,100 | 187.3 | 55.2 | 60.8 | 86.2 | 23,093 |
+| 1,000 files | 11,000 | 195.6 | 348.8 | 257.5 | 505.5 | 229,195 |
+| 10,000 files | 110,000 | 1,752.0 | 3,400.6 | 2,655.9 | 4,929.0 | 2,308,197 |
+| Large text | 500,000 | 170.4 | 20.3 | 412.2 | 856.3 | 600,623 |
+| Binary | 2,097,152 | 23.0 | 16.1 | 21.6 | 18.4 | 651 |
+| Repetitive text | 21,000 | 37.5 | 16.5 | 32.5 | 50.5 | 24,627 |
+| Oversize text | 2,097,152 | 25.3 | 16.9 | 22.4 | 18.9 | 653 |

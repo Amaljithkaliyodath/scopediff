@@ -1,8 +1,13 @@
-use crate::{Result, hasher, scanner, scope::AllowedPath};
+use crate::{
+    Result,
+    content::{self, CaptureConfig},
+    hasher, scanner,
+    scope::AllowedPath,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fs::{self, File};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -11,6 +16,24 @@ pub const BASELINE_FILE: &str = "baseline.json";
 const MAX_BASELINE_BYTES: u64 = 128 * 1024 * 1024;
 const MISSING_SESSION: &str =
     "No active ScopeDiff session.\nRun 'scopediff start --allow <path>' to begin.";
+
+struct LimitedWriter<W> {
+    inner: W,
+    remaining: u64,
+}
+impl<W: Write> Write for LimitedWriter<W> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if bytes.len() as u64 > self.remaining {
+            return Err(std::io::Error::other("baseline exceeds size limit"));
+        }
+        let n = self.inner.write(bytes)?;
+        self.remaining -= n as u64;
+        Ok(n)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
+    }
+}
 
 pub fn metadata_dir(root: &Path, create: bool) -> Result<std::path::PathBuf> {
     let dir = root.join(".scopediff");
@@ -107,6 +130,19 @@ pub struct Snapshot {
     pub file_count: usize,
     pub files: Vec<FileRecord>,
     pub allowed_scopes: Vec<AllowedPath>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capture: Option<Capture>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Capture {
+    pub config: CaptureConfig,
+    pub files: Vec<CapturedFile>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CapturedFile {
+    pub path: String,
+    pub content: Option<String>,
+    pub skipped: Option<String>,
 }
 impl Snapshot {
     pub fn create(root: &Path, allowed_scopes: Vec<AllowedPath>) -> Result<Self> {
@@ -125,7 +161,44 @@ impl Snapshot {
             file_count: files.len(),
             files,
             allowed_scopes,
+            capture: None,
         })
+    }
+    pub fn capture_content(&mut self, root: &Path, config: CaptureConfig) -> Result<()> {
+        config.validate()?;
+        let mut remaining = config.max_total_bytes;
+        let mut captured = Vec::new();
+        for file in &self.files {
+            let item = if content::sensitive(&file.path) {
+                Err("sensitive filename".to_owned())
+            } else if remaining == 0 {
+                Err("total capture limit exhausted".to_owned())
+            } else {
+                content::read_text(
+                    &root.join(&file.path),
+                    config.max_file_bytes.min(remaining),
+                    &file.hash,
+                )?
+            };
+            let (content, skipped) = match item {
+                Ok(text) => {
+                    remaining -= text.len() as u64;
+                    (Some(text), None)
+                }
+                Err(reason) => (None, Some(reason)),
+            };
+            captured.push(CapturedFile {
+                path: file.path.clone(),
+                content,
+                skipped,
+            });
+        }
+        self.schema_version = 2;
+        self.capture = Some(Capture {
+            config,
+            files: captured,
+        });
+        Ok(())
     }
     pub fn baseline_path(root: &Path) -> std::path::PathBuf {
         root.join(".scopediff").join(BASELINE_FILE)
@@ -134,13 +207,13 @@ impl Snapshot {
         self.validate()?;
         let dir = metadata_dir(root, true)?;
         let path = Self::baseline_path(root);
-        let data = serde_json::to_vec_pretty(self)?;
-        if data.len() as u64 > MAX_BASELINE_BYTES {
-            return Err("baseline exceeds size limit".into());
-        }
         let mut file = tempfile::NamedTempFile::new_in(&dir)?;
-        file.write_all(&data)?;
-        file.write_all(b"\n")?;
+        let mut writer = LimitedWriter {
+            inner: &mut file,
+            remaining: MAX_BASELINE_BYTES,
+        };
+        serde_json::to_writer_pretty(&mut writer, self)?;
+        writer.write_all(b"\n")?;
         file.as_file().sync_all()?;
         file.persist_noclobber(&path).map_err(|e| {
             if e.error.kind() == std::io::ErrorKind::AlreadyExists {
@@ -158,8 +231,13 @@ impl Snapshot {
                 Box::new(e) as Box<dyn std::error::Error>
             }
         })?;
+        let mut bytes = Vec::new();
+        file.take(MAX_BASELINE_BYTES + 1).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > MAX_BASELINE_BYTES {
+            return Err("baseline exceeds size limit".into());
+        }
         let snapshot: Self =
-            serde_json::from_reader(file).map_err(|e| format!("invalid baseline JSON: {e}"))?;
+            serde_json::from_slice(&bytes).map_err(|e| format!("invalid baseline JSON: {e}"))?;
         snapshot.validate()?;
         if snapshot.project_root != root.canonicalize()?.to_string_lossy() {
             return Err("baseline belongs to a different project root".into());
@@ -167,7 +245,7 @@ impl Snapshot {
         Ok(snapshot)
     }
     pub fn validate(&self) -> Result<()> {
-        if self.schema_version != SCHEMA_VERSION {
+        if self.schema_version != SCHEMA_VERSION && self.schema_version != 2 {
             return Err(format!(
                 "unsupported baseline schema version {}",
                 self.schema_version
@@ -195,6 +273,49 @@ impl Snapshot {
             if !crate::scope::valid_stored_path(&scope.path) || !scopes.insert(&scope.path) {
                 return Err("baseline contains an invalid or duplicate allowed scope".into());
             }
+        }
+        match (self.schema_version, &self.capture) {
+            (1, None) => (),
+            (2, Some(capture)) => {
+                capture.config.validate()?;
+                if capture.files.len() != self.files.len() {
+                    return Err("baseline capture records do not match files".into());
+                }
+                let mut total = 0u64;
+                for (item, file) in capture.files.iter().zip(&self.files) {
+                    if item.path != file.path {
+                        return Err("invalid capture path or order".into());
+                    }
+                    match (&item.content, &item.skipped) {
+                        (Some(text), None) => {
+                            if content::sensitive(&item.path)
+                                || text.contains('\0')
+                                || text.len() as u64 > capture.config.max_file_bytes
+                                || content::digest(text.as_bytes()) != file.hash
+                            {
+                                return Err("invalid captured content".into());
+                            }
+                            total = total
+                                .checked_add(text.len() as u64)
+                                .ok_or("capture size overflow")?;
+                        }
+                        (None, Some(reason))
+                            if matches!(
+                                reason.as_str(),
+                                "sensitive filename"
+                                    | "total capture limit exhausted"
+                                    | "file exceeds capture limit"
+                                    | "binary file (NUL byte)"
+                                    | "file is not UTF-8 text"
+                            ) => {}
+                        _ => return Err("invalid capture record".into()),
+                    }
+                }
+                if total > capture.config.max_total_bytes {
+                    return Err("capture exceeds total limit".into());
+                }
+            }
+            _ => return Err("inconsistent baseline capture schema".into()),
         }
         Ok(())
     }
