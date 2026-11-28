@@ -1,13 +1,80 @@
 use crate::{Result, hasher, scanner, scope::AllowedPath};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const SCHEMA_VERSION: u32 = 1;
 pub const BASELINE_FILE: &str = "baseline.json";
+const MAX_BASELINE_BYTES: u64 = 128 * 1024 * 1024;
+
+pub fn metadata_dir(root: &Path, create: bool) -> Result<std::path::PathBuf> {
+    let dir = root.join(".scopediff");
+    if create {
+        match fs::create_dir(&dir) {
+            Ok(()) => (),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => (),
+            Err(e) => return Err(e.into()),
+        }
+    }
+    let metadata = fs::symlink_metadata(&dir)?;
+    if !metadata.is_dir() || is_redirect(&metadata) {
+        return Err("unsafe .scopediff metadata directory (link or non-directory)".into());
+    }
+    Ok(dir)
+}
+
+#[cfg(windows)]
+fn is_redirect(metadata: &fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+
+    metadata.file_type().is_symlink() || (metadata.file_attributes() & 0x400 != 0)
+}
+
+#[cfg(not(windows))]
+fn is_redirect(metadata: &fs::Metadata) -> bool {
+    metadata.file_type().is_symlink()
+}
+
+pub fn checked_baseline(root: &Path) -> Result<std::path::PathBuf> {
+    let path = metadata_dir(root, false)?.join(BASELINE_FILE);
+    let meta = fs::symlink_metadata(&path)?;
+    if !meta.is_file() || is_redirect(&meta) {
+        return Err("unsafe baseline: expected a regular, non-linked file".into());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if meta.nlink() != 1 {
+            return Err("unsafe baseline: hard links are not supported".into());
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Storage::FileSystem::{
+            BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
+        };
+        let file = File::open(&path)?;
+        // The handle is valid while `file` is alive, and the output points to initialized writable storage.
+        let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+        let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle() as _, &mut info) };
+        if ok == 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        if info.nNumberOfLinks != 1 {
+            return Err(
+                "unsafe baseline: hard links are not supported or link count is unavailable".into(),
+            );
+        }
+    }
+    if meta.len() > MAX_BASELINE_BYTES {
+        return Err("baseline exceeds size limit".into());
+    }
+    Ok(path)
+}
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct FileRecord {
     pub path: String,
@@ -47,34 +114,22 @@ impl Snapshot {
     }
     pub fn save_new(&self, root: &Path) -> Result<()> {
         self.validate()?;
-        let dir = root.join(".scopediff");
-        fs::create_dir_all(&dir)?;
+        let dir = metadata_dir(root, true)?;
         let path = Self::baseline_path(root);
-        if path.exists() {
-            return Err(
-                "an active baseline already exists; run `scopediff reset --yes` first".into(),
-            );
-        }
-        let temporary = dir.join(format!(".{BASELINE_FILE}.{}.tmp", std::process::id()));
         let data = serde_json::to_vec_pretty(self)?;
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)?;
+        if data.len() as u64 > MAX_BASELINE_BYTES {
+            return Err("baseline exceeds size limit".into());
+        }
+        let mut file = tempfile::NamedTempFile::new_in(&dir)?;
         file.write_all(&data)?;
         file.write_all(b"\n")?;
-        file.sync_all()?;
-        drop(file);
-        match fs::rename(&temporary, &path) {
-            Ok(()) => Ok(()),
-            Err(e) => {
-                let _ = fs::remove_file(temporary);
-                Err(e.into())
-            }
-        }
+        file.as_file().sync_all()?;
+        file.persist_noclobber(&path)
+            .map_err(|e| format!("cannot create baseline (it may already exist): {}", e.error))?;
+        Ok(())
     }
     pub fn load(root: &Path) -> Result<Self> {
-        let path = Self::baseline_path(root);
+        let path = checked_baseline(root)?;
         let file = File::open(&path).map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
                 Box::<dyn std::error::Error>::from(
@@ -108,13 +163,18 @@ impl Snapshot {
         }
         let mut paths = BTreeSet::new();
         for file in &self.files {
-            if file.path.is_empty()
-                || file.path.contains('\\')
+            if !crate::scope::valid_stored_path(&file.path)
                 || !paths.insert(&file.path)
                 || file.hash.len() != 64
                 || !file.hash.bytes().all(|b| b.is_ascii_hexdigit())
             {
                 return Err("baseline contains an invalid file record".into());
+            }
+        }
+        let mut scopes = BTreeSet::new();
+        for scope in &self.allowed_scopes {
+            if !crate::scope::valid_stored_path(&scope.path) || !scopes.insert(&scope.path) {
+                return Err("baseline contains an invalid or duplicate allowed scope".into());
             }
         }
         Ok(())
@@ -138,6 +198,27 @@ mod tests {
         let d = tempdir().unwrap();
         let mut s = Snapshot::create(d.path(), vec![]).unwrap();
         s.file_count = 4;
+        assert!(s.validate().is_err());
+    }
+    #[test]
+    fn rejects_corrupt_records_and_scopes() {
+        let d = tempdir().unwrap();
+        let mut s = Snapshot::create(d.path(), vec![]).unwrap();
+        s.files.push(FileRecord {
+            path: "../escape".into(),
+            hash: "a".repeat(64),
+        });
+        s.file_count = 1;
+        assert!(s.validate().is_err());
+        s.files[0].path = "ok".into();
+        s.files[0].hash = "invalid".into();
+        assert!(s.validate().is_err());
+        s.files.clear();
+        s.file_count = 0;
+        s.allowed_scopes.push(AllowedPath {
+            path: "../escape".into(),
+            directory: true,
+        });
         assert!(s.validate().is_err());
     }
 }
