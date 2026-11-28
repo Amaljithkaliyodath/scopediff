@@ -145,7 +145,7 @@ fn linked_baseline_is_rejected_when_symlinks_available() {
     assert!(
         String::from_utf8(output.stderr)
             .unwrap()
-            .contains("invalid baseline JSON")
+            .contains("unsafe baseline: expected a regular, non-linked file")
     );
     assert_eq!(code(&run(&d, &["reset", "--yes"])), 1);
     assert_eq!(fs::read_to_string(sentinel).unwrap(), "sentinel");
@@ -157,7 +157,13 @@ fn corrupt_and_unsafe_baselines_fail() {
     assert_eq!(code(&run(&d, &["start", "--allow", "../outside"])), 1);
     assert_eq!(code(&run(&d, &["start"])), 0);
     fs::write(d.path().join(".scopediff/baseline.json"), "{").unwrap();
-    assert_eq!(code(&run(&d, &["check"])), 1);
+    let output = run(&d, &["check"]);
+    assert_eq!(code(&output), 1);
+    assert!(
+        String::from_utf8(output.stderr)
+            .unwrap()
+            .contains("invalid baseline JSON")
+    );
 }
 
 #[test]
