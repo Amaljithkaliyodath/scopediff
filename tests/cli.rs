@@ -16,6 +16,153 @@ fn code(output: &Output) -> i32 {
 }
 
 #[test]
+fn named_sessions_and_history_are_independent() {
+    let d = TempDir::new().unwrap();
+    fs::write(d.path().join("a.txt"), "a\n").unwrap();
+    fs::write(d.path().join("b.txt"), "b\n").unwrap();
+    let list = run(&d, &["list", "--json"]);
+    assert_eq!(code(&list), 0);
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&list.stdout).unwrap(),
+        serde_json::json!([])
+    );
+    assert_eq!(code(&run(&d, &["start", "--allow", "a.txt"])), 0);
+    assert_eq!(
+        code(&run(
+            &d,
+            &[
+                "start",
+                "--name",
+                "contact",
+                "--allow",
+                "b.txt",
+                "--capture-content"
+            ]
+        )),
+        0
+    );
+    assert_eq!(code(&run(&d, &["start", "--name", "contact"])), 1);
+    let list = run(&d, &["list", "--json"]);
+    let sessions: serde_json::Value = serde_json::from_slice(&list.stdout).unwrap();
+    assert_eq!(sessions.as_array().unwrap().len(), 2);
+    assert_eq!(sessions[0]["name"], "contact");
+    assert_eq!(sessions[0]["content_capture"], true);
+    assert_eq!(sessions[1]["name"], "default");
+    fs::write(d.path().join("b.txt"), "changed\n").unwrap();
+    assert_eq!(code(&run(&d, &["check"])), 3);
+    let named = run(&d, &["check", "--name", "contact", "--diff", "--json"]);
+    assert_eq!(code(&named), 0);
+    let json: serde_json::Value = serde_json::from_slice(&named.stdout).unwrap();
+    assert_eq!(json["changes"][0]["in_scope"], true);
+    assert_eq!(json["changes"][0]["detail"]["available"], true);
+    let history = run(&d, &["history", "--name", "contact", "--json"]);
+    let records: serde_json::Value = serde_json::from_slice(&history.stdout).unwrap();
+    assert_eq!(records.as_array().unwrap().len(), 1);
+    assert!(!String::from_utf8(history.stdout).unwrap().contains("b.txt"));
+    assert_eq!(code(&run(&d, &["reset", "--name", "contact", "--yes"])), 0);
+    assert_eq!(code(&run(&d, &["status", "--name", "contact"])), 1);
+    assert_eq!(code(&run(&d, &["status"])), 0);
+    assert_eq!(code(&run(&d, &["history", "--clear"])), 1);
+    assert_eq!(code(&run(&d, &["history", "--clear", "--yes"])), 0);
+    assert_eq!(code(&run(&d, &["status"])), 0);
+}
+
+#[test]
+fn invalid_names_and_session_cap_are_enforced() {
+    let d = TempDir::new().unwrap();
+    for name in ["default", "../escape", "CON", "com1", "a.b", "has space"] {
+        assert_eq!(code(&run(&d, &["start", "--name", name])), 1, "{name}");
+    }
+    for i in 0..10 {
+        assert_eq!(code(&run(&d, &["start", "--name", &format!("s{i}")])), 0);
+    }
+    assert_eq!(code(&run(&d, &["start", "--name", "overflow"])), 1);
+    assert_eq!(code(&run(&d, &["reset", "--name", "s0", "--yes"])), 0);
+    assert_eq!(code(&run(&d, &["start", "--name", "overflow"])), 0);
+}
+
+#[test]
+fn concurrent_checks_preserve_history_records() {
+    let d = TempDir::new().unwrap();
+    assert_eq!(code(&run(&d, &["start"])), 0);
+    let mut children: Vec<_> = (0..8)
+        .map(|_| {
+            Command::new(env!("CARGO_BIN_EXE_scopediff"))
+                .current_dir(d.path())
+                .args(["check"])
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    for child in &mut children {
+        assert_eq!(child.wait().unwrap().code(), Some(0));
+    }
+    let output = run(&d, &["history", "--json", "--limit", "20"]);
+    let records: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(records.as_array().unwrap().len(), 8);
+}
+
+#[test]
+fn history_failure_warns_without_changing_verification() {
+    let d = tempfile::tempdir().unwrap();
+    assert_eq!(code(&run(&d, &["start"])), 0);
+    fs::create_dir(d.path().join(".scopediff/history.json")).unwrap();
+    let output = run(&d, &["check", "--json"]);
+    assert_eq!(code(&output), 0);
+    assert!(
+        String::from_utf8(output.stderr)
+            .unwrap()
+            .contains("could not record verification history")
+    );
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()["verification"],
+        "passed"
+    );
+}
+
+#[test]
+fn named_hard_link_is_rejected_without_touching_external_data() {
+    let d = TempDir::new().unwrap();
+    let outside = TempDir::new().unwrap();
+    let sentinel = outside.path().join("external");
+    fs::write(&sentinel, "do not change").unwrap();
+    fs::create_dir_all(d.path().join(".scopediff/sessions")).unwrap();
+    fs::hard_link(&sentinel, d.path().join(".scopediff/sessions/linked.json")).unwrap();
+    assert_eq!(code(&run(&d, &["check", "--name", "linked"])), 1);
+    assert_eq!(code(&run(&d, &["reset", "--name", "linked", "--yes"])), 1);
+    assert_eq!(fs::read_to_string(&sentinel).unwrap(), "do not change");
+}
+
+#[test]
+fn concurrent_session_starts_cannot_exceed_limit() {
+    let d = tempfile::tempdir().unwrap();
+    let children: Vec<_> = (0..12)
+        .map(|i| {
+            Command::new(env!("CARGO_BIN_EXE_scopediff"))
+                .current_dir(d.path())
+                .args(["start", "--name", &format!("s{i}")])
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    let successes = children
+        .into_iter()
+        .map(|mut child| child.wait().unwrap())
+        .filter(|status| status.code() == Some(0))
+        .count();
+    assert_eq!(successes, 10);
+    let list = run(&d, &["list", "--json"]);
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&list.stdout)
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        10
+    );
+}
+
+#[test]
 fn encoding_secrets_controls_and_diff_limits() {
     let d = TempDir::new().unwrap();
     fs::write(d.path().join("invalid.txt"), [0xff]).unwrap();
@@ -496,6 +643,23 @@ fn rejects_malformed_baseline_fields() {
     bad["file_count"] = 2.into();
     fs::write(&path, serde_json::to_vec(&bad).unwrap()).unwrap();
     assert_eq!(code(&run(&d, &["check"])), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn named_session_directory_symlink_is_rejected() {
+    use std::os::unix::fs::symlink;
+    let d = TempDir::new().unwrap();
+    let outside = TempDir::new().unwrap();
+    fs::write(outside.path().join("sentinel"), "preserve").unwrap();
+    fs::create_dir(d.path().join(".scopediff")).unwrap();
+    symlink(outside.path(), d.path().join(".scopediff/sessions")).unwrap();
+    assert_eq!(code(&run(&d, &["start", "--name", "hello"])), 1);
+    assert_eq!(code(&run(&d, &["list"])), 1);
+    assert_eq!(
+        fs::read_to_string(outside.path().join("sentinel")).unwrap(),
+        "preserve"
+    );
 }
 
 #[cfg(unix)]
