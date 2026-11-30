@@ -1,5 +1,7 @@
 # ScopeDiff for Visual Studio Code
 
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-yellow?logo=buymeacoffee)](https://buymeacoffee.com/amaljithkab)
+
 ScopeDiff checks which files changed after a project baseline was created and identifies changes outside the paths you allowed. It helps you review the scope of a coding task, including work performed with AI coding agents.
 
 **The ScopeDiff CLI must be installed separately.** This extension invokes your locally installed CLI; it does not bundle it.
@@ -50,3 +52,7 @@ The extension requires VS Code Workspace Trust and supports local workspace fold
 Baselines and history are stored under `.scopediff/`. Optional text capture stores unencrypted source content in the baseline and may include confidential code; filename filtering cannot identify every secret. Add `.scopediff/` to your project's `.gitignore` or local Git exclude file. Ignore rules do not protect files already tracked by Git. See the [security policy](https://github.com/Amaljithkaliyodath/scopediff/blob/main/SECURITY.md) for limitations.
 
 Report problems through [GitHub Issues](https://github.com/Amaljithkaliyodath/scopediff/issues). ScopeDiff is licensed under MIT.
+
+## Support ScopeDiff
+
+ScopeDiff is free and open source. Financial support is entirely optional; you can [buy the maintainer a coffee](https://buymeacoffee.com/amaljithkab) if you wish. Contributions, feedback and GitHub stars are also welcome.

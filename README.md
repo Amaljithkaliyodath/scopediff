@@ -5,6 +5,7 @@
 [![CI](https://github.com/Amaljithkaliyodath/scopediff/actions/workflows/ci.yml/badge.svg)](https://github.com/Amaljithkaliyodath/scopediff/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/amalkali.scopediff)](https://marketplace.visualstudio.com/items?itemName=amalkali.scopediff)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-yellow?logo=buymeacoffee)](https://buymeacoffee.com/amaljithkab)
 
 ScopeDiff is a local-first CLI that compares a project with a saved baseline and reports changes outside an allowed file scope. It helps review work performed by AI coding agents or other contributors; it detects changes but does not prevent them.
 
@@ -108,3 +109,7 @@ Windows was tested locally and CI covers Windows, Linux and macOS; platform-spec
 ## Development and license
 
 With Rust and Cargo installed, run `cargo build --release --locked`, `cargo test --locked`, and `cargo clippy --all-targets --locked -- -D warnings`. See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidance. ScopeDiff is licensed under the [MIT License](LICENSE).
+
+## Support ScopeDiff
+
+ScopeDiff is free and open source. Financial support is entirely optional; you can [buy the maintainer a coffee](https://buymeacoffee.com/amaljithkab) if you wish. Contributions, feedback and GitHub stars are also welcome.
