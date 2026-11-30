@@ -1,6 +1,7 @@
 # ScopeDiff
 
 [![Release](https://img.shields.io/github/v/release/Amaljithkaliyodath/scopediff)](https://github.com/Amaljithkaliyodath/scopediff/releases/tag/v1.0.0)
+[![crates.io](https://img.shields.io/crates/v/scopediff.svg)](https://crates.io/crates/scopediff)
 [![CI](https://github.com/Amaljithkaliyodath/scopediff/actions/workflows/ci.yml/badge.svg)](https://github.com/Amaljithkaliyodath/scopediff/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/amalkali.scopediff)](https://marketplace.visualstudio.com/items?itemName=amalkali.scopediff)
@@ -16,6 +17,24 @@ ScopeDiff is a local-first CLI that compares a project with a saved baseline and
 - Use a VS Code sidebar, a local MCP server, or Git hooks and CI workflows.
 
 ## Installation
+
+### Cargo
+
+With Rust and Cargo installed, install the [crates.io package](https://crates.io/crates/scopediff):
+
+```sh
+cargo install scopediff --locked
+```
+
+To install version 1.0.0 specifically:
+
+```sh
+cargo install scopediff --version 1.0.0 --locked
+```
+
+Cargo installs both `scopediff` and `scopediff-mcp` into its binary directory, which must be on PATH. Verify the CLI with `scopediff --version` and locate the MCP executable with `command -v scopediff-mcp` on Linux or macOS, or `Get-Command scopediff-mcp` in PowerShell.
+
+### Prebuilt binaries
 
 Download the archive and matching `.sha256` file for your platform from the [v1.0.0 release](https://github.com/Amaljithkaliyodath/scopediff/releases/tag/v1.0.0):
 
