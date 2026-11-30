@@ -282,6 +282,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
+            "--help" | "-h" => {
+                println!("Usage: scopediff-mcp --workspace PATH [--allow-diffs] [--allow-reset]");
+                return Ok(());
+            }
             "--workspace" => {
                 i += 1;
                 root = Some(args.get(i).ok_or("--workspace requires a path")?.clone());

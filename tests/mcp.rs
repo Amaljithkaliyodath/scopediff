@@ -4,6 +4,68 @@ use std::{
 };
 
 #[test]
+fn bounded_lines_and_malformed_messages_allow_subsequent_requests() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_scopediff-mcp"))
+        .args(["--workspace", dir.path().to_str().unwrap()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let result = (|| -> Result<(), String> {
+            let init = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}"#;
+            writeln!(input, "{init}").map_err(|e| e.to_string())?;
+            let mut line = String::new();
+            output.read_line(&mut line).map_err(|e| e.to_string())?;
+            let message: serde_json::Value =
+                serde_json::from_str(&line).map_err(|e| e.to_string())?;
+            if message["id"] != 1 {
+                return Err("initialization failed".into());
+            }
+            let ping = r#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#;
+            writeln!(input, "{ping}{}", " ".repeat(1024 * 1024 - ping.len() - 1))
+                .map_err(|e| e.to_string())?;
+            line.clear();
+            output.read_line(&mut line).map_err(|e| e.to_string())?;
+            let message: serde_json::Value =
+                serde_json::from_str(&line).map_err(|e| e.to_string())?;
+            if message["id"] != 2 {
+                return Err("boundary request failed".into());
+            }
+            writeln!(input, "{}", "x".repeat(1024 * 1024)).map_err(|e| e.to_string())?;
+            writeln!(input, "{{invalid json").map_err(|e| e.to_string())?;
+            writeln!(
+                input,
+                "{{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}}"
+            )
+            .map_err(|e| e.to_string())?;
+            for _ in 0..3 {
+                line.clear();
+                if output.read_line(&mut line).map_err(|e| e.to_string())? == 0 {
+                    return Err("server closed".into());
+                }
+                let message: serde_json::Value =
+                    serde_json::from_str(&line).map_err(|e| e.to_string())?;
+                if message["id"] == 3 {
+                    return Ok(());
+                }
+            }
+            Err("subsequent request failed".into())
+        })();
+        let _ = tx.send(result);
+    });
+    let result = rx.recv_timeout(std::time::Duration::from_secs(15));
+    let _ = child.kill();
+    let _ = child.wait();
+    result.expect("MCP request timed out").unwrap();
+}
+
+#[test]
 fn initializes_lists_and_enforces_workspace_authorization() {
     let dir = tempfile::tempdir().unwrap();
     let mut child = Command::new(env!("CARGO_BIN_EXE_scopediff-mcp"))

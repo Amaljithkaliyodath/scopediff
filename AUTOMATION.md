@@ -1,6 +1,6 @@
 # Non-interactive verification examples
 
-ScopeDiff compares the current project with a baseline created before the task. The baseline must be available in the same project at verification time; a fresh checkout alone does not contain it. By default `.scopediff/` is ignored by Git. Do not commit captured content: optional snapshots can contain confidential source code.
+ScopeDiff compares the current project with a baseline created before the task. The baseline must be available in the same project at verification time; a fresh checkout alone does not contain it. ScopeDiff does not configure Git ignore rules. Add `.scopediff/` to your project's `.gitignore`, or add the same line to `.git/info/exclude` for a local-only rule. Check with `git check-ignore .scopediff/baseline.json`. Ignore rules do not protect files already tracked by Git; review tracked metadata separately. Captured baselines can contain confidential source content, so do not commit them.
 
 For a local task, run `scopediff start --allow src/` before the task and `scopediff check` afterwards. Exit code 3 means out-of-scope changes; other nonzero codes indicate an operational or usage error. Keep the baseline until the task is verified, then remove it explicitly with `scopediff reset --yes`.
 
