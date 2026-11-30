@@ -3,3 +3,14 @@ node_modules/**
 .vscode/**
 tsconfig.json
 *.vsix
+**/*.vsix
+out/test/**
+**/*.map
+.gitignore
+.env
+.env.*
+**/.env
+**/.env.*
+**/.scopediff/**
+**/*.key
+**/*.pem
