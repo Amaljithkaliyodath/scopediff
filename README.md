@@ -1,72 +1,91 @@
 # ScopeDiff
 
-ScopeDiff is a local-first Rust CLI that records a project baseline and verifies which files changed afterwards. It is useful for checking that an AI-assisted or delegated coding task stayed within its requested file scope.
+[![Release](https://img.shields.io/github/v/release/Amaljithkaliyodath/scopediff)](https://github.com/Amaljithkaliyodath/scopediff/releases/tag/v1.0.0)
+[![CI](https://github.com/Amaljithkaliyodath/scopediff/actions/workflows/ci.yml/badge.svg)](https://github.com/Amaljithkaliyodath/scopediff/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/amalkali.scopediff)](https://marketplace.visualstudio.com/items?itemName=amalkali.scopediff)
 
-It detects added, modified, and deleted files using SHA-256 fingerprints. It is a verification aid, not a filesystem protection system, security sandbox, or proof of authorship/correctness.
+ScopeDiff is a local-first CLI that compares a project with a saved baseline and reports changes outside an allowed file scope. It helps review work performed by AI coding agents or other contributors; it detects changes but does not prevent them.
 
-## Install and use
+## Features
 
-Build from source with `cargo build --release`, then run the executable from a project root:
+- Detect added, modified and deleted files and classify them against allowed paths.
+- Show optional line differences when content capture is enabled.
+- Manage named sessions and local verification history.
+- Include supplemental read-only Git context.
+- Use a VS Code sidebar, a local MCP server, or Git hooks and CI workflows.
 
-```powershell
-scopediff start --allow contact.php --allow assets/css/style.css
-# make changes
+## Installation
+
+Download the archive and matching `.sha256` file for your platform from the [v1.0.0 release](https://github.com/Amaljithkaliyodath/scopediff/releases/tag/v1.0.0):
+
+| Platform | Archive | Checksum |
+| --- | --- | --- |
+| Windows x64 | [ZIP](https://github.com/Amaljithkaliyodath/scopediff/releases/download/v1.0.0/scopediff-x86_64-pc-windows-msvc.zip) | [SHA-256](https://github.com/Amaljithkaliyodath/scopediff/releases/download/v1.0.0/scopediff-x86_64-pc-windows-msvc.sha256) |
+| Linux x64 | [tar.gz](https://github.com/Amaljithkaliyodath/scopediff/releases/download/v1.0.0/scopediff-x86_64-unknown-linux-gnu.tar.gz) | [SHA-256](https://github.com/Amaljithkaliyodath/scopediff/releases/download/v1.0.0/scopediff-x86_64-unknown-linux-gnu.sha256) |
+| macOS Apple Silicon | [tar.gz](https://github.com/Amaljithkaliyodath/scopediff/releases/download/v1.0.0/scopediff-aarch64-apple-darwin.tar.gz) | [SHA-256](https://github.com/Amaljithkaliyodath/scopediff/releases/download/v1.0.0/scopediff-aarch64-apple-darwin.sha256) |
+| macOS Intel | [tar.gz](https://github.com/Amaljithkaliyodath/scopediff/releases/download/v1.0.0/scopediff-x86_64-apple-darwin.tar.gz) | [SHA-256](https://github.com/Amaljithkaliyodath/scopediff/releases/download/v1.0.0/scopediff-x86_64-apple-darwin.sha256) |
+
+Compare the downloaded archive's SHA-256 with its checksum file before extracting. For example, on Windows use `Get-FileHash .\scopediff-x86_64-pc-windows-msvc.zip -Algorithm SHA256`; on Linux use `sha256sum <archive>` and on macOS use `shasum -a 256 <archive>`. A checksum checks integrity, not publisher identity.
+
+Extract the ZIP with File Explorer or `Expand-Archive`; extract a Unix archive with `tar -xzf <archive>`. Add the extracted directory to your PATH, or invoke the executable by its full path. Keep `scopediff` and `scopediff-mcp` together if using MCP. On Unix, use `chmod +x scopediff scopediff-mcp` if necessary. Verify the CLI with `scopediff --version`.
+
+## Quick start
+
+From your project root, start a baseline before the task and allow the intended directory:
+
+```sh
+scopediff start --allow src/
+# Make the intended changes, or ask an agent to do so.
 scopediff check
 ```
 
-Directory scopes include descendants: `scopediff start --allow src/`. A path without a trailing slash is a file unless it already exists as a directory. With no `--allow`, all detected changes are out of scope. Use `scopediff check --json` for machine-readable output.
+The check lists changes and their scope. Verification passes when no detected changes are outside the allowed paths. Exit code 0 indicates a passing check, 3 an out-of-scope change, 1 an operational error, and 2 invalid command syntax. When finished, remove the baseline with `scopediff reset --yes`.
 
-Optional line differences are enabled with `scopediff start --allow src/ --capture-content`, followed by `scopediff check --diff` or `scopediff check --diff --json`. Content capture stores eligible UTF-8 source text, including out-of-scope files, locally in the baseline. **Snapshots can contain confidential source code.** Default limits are 1 MiB per file and 50 MiB total raw content; `--max-file-bytes` and `--max-total-bytes` set them, up to 4 MiB and 64 MiB respectively. Files are considered in sorted path order. The serialized baseline is limited to 128 MiB and can exceed raw content size because of JSON escaping.
+## CLI reference
 
-Filename filtering excludes likely credentials and keys from capture and diff output, but cannot find every secret. Captured content is not encrypted. Binary data, NUL bytes, non-UTF-8 and files over the limits remain hash-verified with an unavailable reason. Detailed computation is limited to 256 KiB and 2,000 lines per comparison, a product of at most 100,000 old and new line counts, 128 detailed changes, and 1 MiB of output. JSON adds a `detail` object only for `--diff`: `available`, `reason`, `added_lines`, `removed_lines`, `truncated`, and `unified_diff`; unavailable counts are null. Default JSON remains unchanged.
+Run commands in the project root. Omit `--name` to use the default session.
 
-Commands: `start [--allow PATH]...`, `check [--json]`, `status`, and `reset --yes`. Exit codes are 0 (verified), 1 (operational error), 2 (invalid CLI syntax, produced by Clap), and 3 (out-of-scope change).
+| Command | Purpose and useful options |
+| --- | --- |
+| `start` | Create a baseline: repeat `--allow PATH`; use `--name NAME`, `--git`, or `--capture-content`. Capture limits can be set with `--max-file-bytes` and `--max-total-bytes`. Without `--allow`, every detected change is out of scope. |
+| `check` | Verify changes; accepts `--name`, `--json`, `--diff` and `--git`. |
+| `status` | Show baseline configuration; accepts `--name` and `--git`. |
+| `list` | List sessions; accepts `--json`. |
+| `history` | Show history; accepts `--name`, `--limit` and `--json`. Use `--clear --yes` to clear history. |
+| `reset` | Remove a baseline; accepts `--name` and requires `--yes`. |
 
-Named sessions coexist with the default session:
+For example:
 
-```powershell
-scopediff start --name homepage --allow index.php
-scopediff start --name contact --allow contact.php --capture-content
-scopediff list --json
-scopediff check --name contact --diff
-scopediff status --name homepage
-scopediff reset --name homepage --yes
-scopediff history --name contact --limit 20 --json
-scopediff history --clear --yes
+```sh
+scopediff start --name task --allow src/ --capture-content --git
+scopediff check --name task --diff --git
+scopediff history --name task --limit 20
+scopediff reset --name task --yes
 ```
 
-Names are 1–48 lowercase ASCII letters, digits, hyphens or underscores, starting with a letter or digit. `default` and Windows device names are reserved. Sessions share the same working tree: they do not isolate changes or identify who made them. Without `--name`, commands use the original default baseline. `list --json` emits an array of name, creation time, file count, capture flag, captured bytes, baseline bytes and allowed-path count.
+Detailed differences require a content-capturing baseline and may be unavailable for excluded, binary or oversized content. Git information is supplemental; it does not change ScopeDiff's scope verdict. Use `scopediff <command> --help` for all options.
 
-Each completed `check` records local verification metadata (session, timestamps, counts and result; no paths or content) in `.scopediff/history.json`. `history --json` returns an array with `session`, `timestamp`, `baseline_created`, `total_changes`, `in_scope_changes`, `out_of_scope_changes`, and `verification`; timestamps are Unix seconds. History is newest-first, retains up to 500 records and 1 MiB, and survives session reset. Creation timestamps have one-second resolution, so quickly reused names can share a timestamp. A history-write failure is warned on stderr without changing the verification result. Clear requires `--yes`. At most 10 active sessions and 256 MiB aggregate baseline storage may be created. Cooperating processes use an OS file lock with a five-second wait; filesystem changes by other software are not coordinated.
+## VS Code
 
-When no baseline exists, `status`, `check`, and confirmed `reset` return exit code 1 with instructions to start a session. A corrupt or unsafe baseline is reported separately.
+Install [ScopeDiff from the Marketplace](https://marketplace.visualstudio.com/items?itemName=amalkali.scopediff), or run `code --install-extension amalkali.scopediff`. Install the CLI separately and ensure it is on PATH; alternatively set `scopediff.executable` to its trusted executable path in VS Code settings. A trusted local workspace is required.
 
-For an AI-assisted task, start a baseline with the files or directories you intend the agent to change, then run `scopediff check` after the task. ScopeDiff reports changes but cannot prevent them or establish code correctness. `status` shows the active baseline; `reset --yes` ends the session. The JSON option emits a JSON object on stdout and diagnostics on stderr.
+Open the ScopeDiff sidebar, start a session with the intended paths, then select it to check changes. The Command Palette also provides **Refresh Sessions**, **Start Session**, **Check Session**, **View History**, **Reset Session**, and **Check Version**, each prefixed with `ScopeDiff:`. See the [extension guide](extensions/vscode/README.md).
 
-Add `--git` to `start`, `check`, or `status` to collect supplemental read-only Git state. Git status describes the current repository, while ScopeDiff verifies changes since its own baseline. Existing sessions can be checked with `--git`; when no starting Git context was captured, it is marked unavailable. Git information is added to JSON only with `--git`. Git is discovered through PATH and must be trusted; commands remove inherited `GIT_*` overrides, disable optional locks, prompts, lazy fetching and filesystem monitoring. System and global Git configuration are disabled for these queries, so repositories relying on global `safe.directory` configuration may be rejected rather than bypassed. Each Git subprocess has a 10-second limit, aggregate collection a 30-second limit, and output is capped at 8 MiB stdout, 64 KiB stderr and 10,000 paths. Git status is restricted to the project boundary; non-UTF-8 paths return an error.
+## MCP and automation
 
-For `check --git --json`, the additional `git` object contains `current` and optional `starting` contexts, nullable `branch_changed`, `state_changed` and `head_changed` flags, staged/unstaged/untracked/conflicted counts, a `truncated` flag and per-path entries. Entries include Git index/worktree status codes and an optional rename source; Git limit failures return an error instead of a partial report. Git-aware baselines add an optional context field to the existing baseline; older versions ignore this field and cannot show it.
+The local MCP server exposes session operations over stdio to a trusted MCP client. Start it with `scopediff-mcp --workspace /absolute/path/to/project`; it requires the CLI alongside the server executable. Diff access and reset are disabled unless explicitly enabled. See [MCP.md](MCP.md) for tools, permissions, client configuration examples and limitations.
 
-The local [VS Code extension](extensions/vscode/README.md) invokes the CLI in trusted workspaces. The [MCP server](MCP.md) uses stdio and an explicitly configured trusted workspace; source diffs and reset require opt-in. See [AUTOMATION.md](AUTOMATION.md) for a non-interactive workflow and hook example.
+Run checks from a pre-commit hook or CI job after creating a baseline in the same workspace. See [AUTOMATION.md](AUTOMATION.md) for examples and baseline handling.
 
-Install Rust and Cargo, clone the repository, and run `cargo build --release --locked`. The executable is in `target/release` (`scopediff.exe` on Windows). Downloadable packages and crates.io installation are not yet available. See [RELEASE.md](RELEASE.md) for the planned manual release process.
+## Security and limitations
 
-## Scanning, privacy, and limits
+ScopeDiff is a local verification aid, not a sandbox or tamper-proof audit system. It cannot prevent changes or prove correctness or authorship. Ignored and excluded files are not scanned, and concurrent filesystem changes can affect results. Trust the workspace, configured CLI and Git executable; the local MCP server does not authenticate clients.
 
-ScopeDiff honors `.gitignore` and excludes `.git`, `.scopediff`, `target`, `node_modules`, `.venv`, `__pycache__`, `.env`, and `.env.*`. It does not follow symbolic links. Hash-only mode stores relative paths, SHA-256 hashes, configuration, and metadata in `.scopediff/baseline.json`; optional capture also stores content there. It makes no network requests.
+Add `.scopediff/` to your project's `.gitignore` or local Git exclude file; ScopeDiff does not do this automatically, and ignore rules do not protect already tracked files. Optional content snapshots are unencrypted and may contain confidential source code. Release binaries are unsigned; review the release source and checksums before use.
 
-Hash-only schema 1 baselines remain readable; content baselines use schema 2 and cannot be read by older executables. The baseline uses a temporary file and no-clobber persistence; temporary-file permissions are restrictive where supported, while Windows ACLs depend on the directory. Reset removes the baseline and its embedded content only. Detailed comparisons preserve byte-level change detection, and render line-oriented UTF-8 output; control characters are escaped in terminal output. Changes to files during scanning can still race despite hash consistency checks.
+Windows was tested locally and CI covers Windows, Linux and macOS; platform-specific behavior and client configurations require validation in your environment. A prior Rust dependency audit flagged the transitive `chrono` dependency as unmaintained (RUSTSEC-2026-0543); check current audit results. See the [security policy](SECURITY.md) for details.
 
-The default baseline remains `.scopediff/baseline.json`; named baselines are in `.scopediff/sessions/`. Older executables ignore named sessions and history and do not respect the v0.3.0 lock or aggregate limits; avoid running versions concurrently. Existing default baselines are not migrated.
+## Development and license
 
-Files unreadable during scanning cause an error rather than being reported unchanged. Like all file scanners, ScopeDiff can observe a filesystem race if files change while scanning; run it when the tree is stable. It does not detect changes to excluded or ignored files.
-
-The project and its metadata directory must be trusted against concurrent modification. Link checks are path-based and cannot prevent an attacker replacing paths between validation and use. The scanner ignores symlinks and Windows reparse points; a scan is not a filesystem transaction. Baseline creation uses a same-directory temporary file and no-clobber persistence, subject to filesystem support. An abrupt termination can leave a temporary file. Reset removes only `baseline.json` and preserves legacy `session.txt`.
-
-Windows is locally tested; CI is configured for Windows, Linux, and macOS, but those CI results must be verified independently. Path comparisons are case-sensitive strings and non-Unicode paths are unsupported. Rename is reported as deletion plus addition. ScopeDiff does not guarantee detection of all changes made during a scan.
-
-## Architecture and contributing
-
-The CLI creates a validated snapshot, scans and hashes the current tree, then performs a deterministic path/hash comparison and applies exact file or directory-boundary scope rules. Run `cargo fmt --all`, `cargo clippy --all-targets -- -D warnings`, and `cargo test --all-targets` before contributing. See [DEVELOPMENT.md](DEVELOPMENT.md), [CONTRIBUTING.md](CONTRIBUTING.md), and [SECURITY.md](SECURITY.md).
-
-Licensed under [MIT](LICENSE).
+With Rust and Cargo installed, run `cargo build --release --locked`, `cargo test --locked`, and `cargo clippy --all-targets --locked -- -D warnings`. See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidance. ScopeDiff is licensed under the [MIT License](LICENSE).
